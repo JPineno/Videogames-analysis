@@ -1,0 +1,214 @@
+---
+title: "Informe final: anàlisi de vendes de videojocs"
+author: "Jorge Pineño Pérez"
+format:
+  pdf:
+    pdf-engine: lualatex
+    number-sections: true
+    toc: true
+    toc-title: "Taula de continguts"
+    toc-depth: 2
+    fig-cap-location: top
+    linestretch: 1.3
+    keep-tex: true
+mainfont: "TeX Gyre Pagella"
+geometry: margin=1in
+documentclass: article
+fontsize: 11pt
+---
+
+# Introducció
+
+Aquest informe presenta una anàlisi descriptiva del conjunt de dades de vendes de videojocs. L'objectiu és explorar tendències per dècades, identificar les plataformes i gèneres més venuts, i comparar vendes per regió. El treball segueix una metodologia basada en el llenguatge R i l'ús de paquets com tidyverse i ggplot2, dins d'un entorn de treball reproduïble gràcies a Quarto.
+
+# Justificació
+
+Per a desenvolupar el meu informe final, he decidit utilitzar la base de dades sobre les vendes globals de videojocs. Considere que aplicant els principis apresos durant el curs a un treball pràctic d'investigació i presentació de dades és la millor manera de presentar l'adquisició de coneixements sobre R.
+
+Mitjançant esta exploració de les dades sobre videojocs, espere poder mostrar un seguiment de les diferents fases de l'anàlisi de dades vistes en el curs: la importació ("import"), l'organització ("tidy"), la transformació ("transform"), la visualització ("visualise"), el modelatge ("model"), i finalment, la comunicació ("communicate").
+
+Per a això, utilitze els paquets usats al llarg de les quatre sessions del curs, i també faig ús de les tècniques i el codi mostrat.
+
+# Càrrega i exploració inicial de dades
+
+```{r}
+library(readxl)
+library(dplyr)
+library(ggplot2)
+library(tidyr)
+library(knitr)
+library(kableExtra)
+
+# Carreguem les dades
+vj_dades <- read_excel("Ventas-Videojuegos.xlsx")
+
+# Canviem els noms de les columnes per compatibilitat
+vj_dades <- vj_dades %>%
+  rename(
+    Nom = Nombre,
+    Plataforma = Plataforma,
+    Any = Año,
+    Genere = Genero,
+    Editorial = Editorial,
+    V_NA = `Ventas NA`,
+    V_EU = `Ventas EU`,
+    V_JP = `Ventas JP`,
+    V_Altres = `Ventas Otros`
+  ) %>%
+  mutate(
+    V_Global = V_NA + V_EU + V_JP + V_Altres
+  )
+
+# Mostrem les primeres files
+head(vj_dades)
+```
+
+# Neteja i manipulació de dades
+
+```{r}
+vj_dades_net <- vj_dades %>%
+  # Eliminem files amb valors buits a les columnes 'Any' i 'V_Global'
+  filter(!is.na(Any), !is.na(V_Global)) %>%
+  
+  # Afegim una nova columna 'Decada', que classifica els anys per dècades
+  mutate(Decada = floor(Any / 10) * 10)
+```
+
+# Vendes globals per dècada
+
+```{r}
+vj_dades_net %>%
+  # Agrupem les dades per dècada
+  group_by(Decada) %>%
+  
+  # Calculem la suma total de vendes globals per a cada dècada
+  summarise(VendesGlobals = sum(V_Global)) %>%
+  
+  # Creem el gràfic amb ggplot2
+  ggplot(aes(x = factor(Decada), y = VendesGlobals)) + 
+  
+  # Dibuixem columnes (barres verticals) amb color blau
+  geom_col(fill = "steelblue") +
+  
+  # Afegim títol i etiquetes als eixos
+  labs(title = "Vendes globals per dècada", 
+       x = "Dècada", 
+       y = "Vendes (milions)")
+```
+
+# Plataformes amb més vendes
+
+```{r}
+vj_dades_net %>%
+  # Agrupem per plataforma
+  group_by(Plataforma) %>%
+  
+  # Calculem les vendes globals totals per plataforma
+  summarise(Vendes = sum(V_Global)) %>%
+  
+  # Ordenem de més a menys vendes
+  arrange(desc(Vendes)) %>%
+  
+  # Ens quedem amb les 10 primeres
+  slice(1:10) %>%
+  
+  # Creem el gràfic de barres
+  ggplot(aes(x = reorder(Plataforma, Vendes), y = Vendes)) +
+  
+  # Dibuixem les barres amb color taronja
+  geom_col(fill = "orange") +
+  
+  # Girem el gràfic per millorar la llegibilitat
+  coord_flip() +
+  
+  # Afegim títol i etiquetes
+  labs(title = "Top 10 plataformes", x = "Plataforma", y = "Vendes globals")
+```
+
+# Vendes per gènere
+
+```{r}
+vj_dades_net %>%
+  # Agrupem per gènere de videojoc
+  group_by(Genere) %>%
+  
+  # Calculem la suma de vendes globals per gènere
+  summarise(Vendes = sum(V_Global)) %>%
+  
+  # Creem el gràfic de barres
+  ggplot(aes(x = reorder(Genere, Vendes), y = Vendes)) +
+  
+  # Barres de color morat
+  geom_col(fill = "purple") +
+  
+  # Girem el gràfic
+  coord_flip() +
+  
+  # Títol i eixos
+  labs(title = "Vendes globals per gènere", x = "Gènere", y = "Vendes")
+```
+
+# Comparativa regional
+
+```{r}
+vj_dades_net %>%
+  # Transformem les columnes de regions en format llarg
+  pivot_longer(cols = c(V_NA, V_EU, V_JP),
+               names_to = "Regio", values_to = "Vendes") %>%
+  
+  # Agrupem per regió
+  group_by(Regio) %>%
+  
+  # Calculem vendes totals per regió
+  summarise(VendesTotals = sum(Vendes)) %>%
+  
+  # Gràfic de columnes per regió
+  ggplot(aes(x = Regio, y = VendesTotals, fill = Regio)) +
+  geom_col() +
+  labs(title = "Comparativa de vendes per regió", y = "Vendes totals")
+```
+
+# Taula de resum
+
+```{r}
+vj_dades_net %>%
+  # Agrupem per dècada i gènere
+  group_by(Decada, Genere) %>%
+  
+  # Calculem vendes totals per combinació
+  summarise(Vendes = sum(V_Global)) %>%
+  
+  # Ordenem de més a menys vendes
+  arrange(desc(Vendes)) %>%
+  
+  # Ens quedem amb les 15 combinacions més venudes
+  head(15) %>%
+  
+  # Creem la taula amb kable
+  kable(caption = "Top gèneres per dècada") %>%
+  kable_styling(bootstrap_options = "striped", full_width = FALSE)
+```
+
+# Conclusions
+
+L’anàlisi realitzada ha permés identificar alguns patrons clars en el comportament del mercat de videojocs al llarg del temps:
+
+-   La dècada dels 2000 destaca clarament com el període amb major volum de vendes globals, coincidint amb una expansió significativa del sector i l’aparició de plataformes molt populars.
+-   PS2 i Xbox 360 emergeixen com les plataformes líders pel que fa a vendes, consolidant-se com a referents d’una generació de consoles amb gran impacte comercial.
+-   Pel que fa als gèneres, els més venuts corresponen a les categories d’acció i esports, la qual cosa reflecteix una clara preferència per experiències interactives dinàmiques i competitives.
+
+En conjunt, aquest informe demostra com una anàlisi de dades acurada pot oferir una visió estratègica del comportament dels consumidors en l’àmbit dels videojocs. Aquests coneixements poden ser especialment útils per a empreses desenvolupadores i distribuïdores a l’hora de prendre decisions informades sobre el disseny, la segmentació i la comercialització de nous productes.
+
+# Reflexió final
+
+Durant l’elaboració d’aquest projecte, he pogut aplicar les diferents tècniques apreses al llarg del curs, integrant-les en una anàlisi completa i coherent. Tanmateix, el procés no ha estat exempt de dificultats tècniques i analítiques.
+
+En primer lloc, una de les principals complicacions ha estat la neteja i estandardització dels noms de columnes del fitxer Excel original. Els noms contenien espais i caràcters especials que impedien el seu ús directe en el codi, cosa que va requerir una fase prèvia de renom manual amb `dplyr::rename()`.
+
+Una altra dificultat va ser la creació de la variable de vendes globals (`V_Global`), ja que el conjunt de dades no incloïa una columna directa amb aquest valor. Va ser necessari combinar les vendes per regions (`NA`, `EU`, `JP` i altres) i comprovar si hi havia valors buits o inconsistents que poguessin distorsionar els resultats.
+
+També cal destacar el repte de mantenir l’anàlisi dins dels límits de les eines apreses al curs, sense recórrer a paquets o tècniques més avançades. Això va requerir buscar solucions creatives amb `ggplot2`, `dplyr` i `tidyr` per generar visualitzacions i taules clares i informatives, tot mantenint el codi net i llegible. Encara que aquests paquets són més que suficients per a obtindre els resultats buscats, a l'hora de tractar de solucionar errors buscant informació en internet o mitjançant ferramentes de IA, gran part de les solucions feien ús d'altres paquets més avançats, la utilització dels quals hauria suposat, en primer lloc, una desviació dels objectius d'este projecte, a més d'una pèrdua d'eficiència i organització en el codi.
+
+Finalment, l’ús de Quarto per generar un informe en format PDF amb un estil acadèmic també va suposar un aprenentatge valuós. La configuració de l'entorn per evitar errors relacionats amb fonts i la integració fluida del codi amb la narració escrita han estat una part important del desenvolupament d’aquest projecte.
+
+Malgrat les dificultats, el projecte ha sigut molt enriquidor, i m’ha permés consolidar els coneixements adquirits, així com desenvolupar una mirada crítica i estructurada sobre l’anàlisi de dades amb R.
